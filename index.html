@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trò chơi thùng chứa nhóm IA</title>
+    <!-- Tailwind CSS for Layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Confetti Library -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Be Vietnam Pro', sans-serif;
+            /* Metallic Silver Background */
+            background: radial-gradient(ellipse at center, #ffffff 0%, #e0e0e0 40%, #b0b0b0 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* 3D Glass/Metallic Box Effect for Buckets */
+        .bucket-container {
+            transition: all 0.3s ease;
+            transform-style: preserve-3d;
+            perspective: 1000px;
+        }
+
+        .bucket {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            box-shadow: 
+                0 10px 20px rgba(0,0,0,0.15), 
+                inset 0 0 0 2px rgba(255,255,255,0.8),
+                inset 0 -5px 15px rgba(0,0,0,0.1);
+            border-bottom: 8px solid rgba(0,0,0,0.1);
+            min-height: 350px;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.2s;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .bucket-header {
+            padding: 15px;
+            color: white;
+            text-align: center;
+            font-weight: 800;
+            text-transform: uppercase;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+            border-radius: 14px 14px 0 0;
+            font-size: 1.1rem;
+            z-index: 10;
+        }
+
+        /* Bucket Specific Colors */
+        .bucket-general .bucket-header { background: linear-gradient(135deg, #3b82f6, #1d4ed8); box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.5); }
+        .bucket-general { border-color: #1e40af; }
+
+        .bucket-nature .bucket-header { background: linear-gradient(135deg, #10b981, #047857); box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.5); }
+        .bucket-nature { border-color: #065f46; }
+
+        .bucket-physics .bucket-header { background: linear-gradient(135deg, #f59e0b, #b45309); box-shadow: 0 4px 6px -1px rgba(245, 158, 11, 0.5); }
+        .bucket-physics { border-color: #92400e; }
+
+        /* Draggable Cards */
+        .card {
+            background: white;
+            padding: 12px 16px;
+            margin: 8px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1), 0 1px 3px rgba(0,0,0,0.08);
+            cursor: grab;
+            font-weight: 600;
+            color: #333;
+            border-left: 5px solid #64748b;
+            transition: all 0.2s ease;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            touch-action: none; /* Important for touch drag */
+            position: relative;
+            z-index: 100;
+        }
+
+        .card:active {
+            cursor: grabbing;
+            transform: scale(1.05) rotate(2deg);
+            box-shadow: 0 10px 15px rgba(0,0,0,0.2);
+            z-index: 999;
+        }
+
+        .card.dragging {
+            opacity: 0.8;
+            z-index: 1000;
+        }
+
+        /* Note list inside bucket */
+        .bucket-content {
+            padding: 10px;
+            flex-grow: 1;
+            overflow-y: auto;
+            background: 
+                linear-gradient(90deg, #fff 20px, transparent 1%) center, 
+                linear-gradient(#fff 20px, transparent 1%) center, 
+                #f0f2f5;
+            background-size: 22px 22px;
+            border-top: 2px dashed #ccc;
+        }
+
+        .note-item {
+            font-family: 'Patrick Hand', cursive, sans-serif; /* Handwriting style fallback */
+            background: #fff9c4;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            border-left: 4px solid #f59e0b;
+            box-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+            font-size: 0.95rem;
+            animation: slideIn 0.4s ease-out;
+            display: flex;
+            align-items: center;
+        }
+        
+        .note-item i {
+            margin-right: 8px;
+            color: #16a34a;
+        }
+
+        /* Animations */
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-10px) rotate(-5deg); }
+            50% { transform: translateX(10px) rotate(5deg); }
+            75% { transform: translateX(-10px) rotate(-5deg); }
+            100% { transform: translateX(0); }
+        }
+
+        .shake-animation {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important;
+            background-color: #fee2e2 !important;
+        }
+
+        /* UI Controls */
+        .score-board {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 50px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            font-weight: 800;
+            color: #333;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        /* Card Pool Area */
+        #card-pool {
+            min-height: 120px;
+            border: 2px dashed #cbd5e1;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.4);
+            transition: height 0.3s;
+        }
+    </style>
+</head>
+<body class="p-4 flex flex-col h-screen">
+
+    <!-- Header & Controls -->
+    <header class="flex justify-between items-center mb-4">
+        <div class="flex items-center gap-3">
+            <div class="h-12 w-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white shadow-lg">
+                <i class="fa-solid fa-flask text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold text-gray-800 uppercase tracking-wide">Trò chơi thùng chứa nhóm IA</h1>
+                <p class="text-sm text-gray-600">Phân loại tính chất vào thùng tương ứng</p>
+            </div>
+        </div>
+
+        <div class="score-board">
+            <div class="text-blue-600">
+                <i class="fa-solid fa-star mr-1"></i> <span id="score">0</span>/10
+            </div>
+            <button id="toggle-music" class="w-8 h-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center transition">
+                <i class="fa-solid fa-volume-high text-gray-600"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Draggable Cards Pool -->
+    <div class="mb-6 relative">
+        <div id="card-pool" class="flex flex-wrap justify-center items-center p-4 gap-3">
+            <!-- Cards will be injected here by JS -->
+        </div>
+        <div class="absolute -bottom-3 left-1/2 transform -translate-x-1/2 bg-white px-3 py-1 rounded-full text-xs font-bold text-gray-500 shadow border border-gray-200">
+            Kéo thả thẻ xuống thùng
+        </div>
+    </div>
+
+    <!-- Buckets Area -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 flex-grow pb-20">
+        
+        <!-- Bucket 1: Đặc điểm chung -->
+        <div class="bucket-container bucket-general" id="drop-general">
+            <div class="bucket h-full">
+                <div class="bucket-header">
+                    <i class="fa-solid fa-atom mr-2"></i>Đặc điểm chung
+                </div>
+                <div class="bucket-content" id="list-general">
+                    <!-- Note items will appear here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Bucket 2: Trạng thái tự nhiên -->
+        <div class="bucket-container bucket-nature" id="drop-nature">
+            <div class="bucket h-full">
+                <div class="bucket-header">
+                    <i class="fa-solid fa-leaf mr-2"></i>Trạng thái tự nhiên
+                </div>
+                <div class="bucket-content" id="list-nature">
+                    <!-- Note items will appear here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Bucket 3: Tính chất vật lý -->
+        <div class="bucket-container bucket-physics" id="drop-physics">
+            <div class="bucket h-full">
+                <div class="bucket-header">
+                    <i class="fa-solid fa-temperature-low mr-2"></i>Tính chất vật lý
+                </div>
+                <div class="bucket-content" id="list-physics">
+                    <!-- Note items will appear here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer / Submit -->
+    <div class="fixed bottom-0 left-0 w-full bg-white/80 backdrop-blur-md border-t border-gray-200 p-3 flex justify-center items-center z-50">
+        <button id="btn-submit" class="bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-bold py-2 px-8 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 text-lg">
+            <i class="fa-solid fa-check-circle mr-2"></i> Nộp Bài & Tổng Kết
+        </button>
+    </div>
+
+    <!-- Modal Notification -->
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] hidden">
+        <div class="bg-white rounded-2xl p-8 max-w-md w-full text-center shadow-2xl transform scale-95 transition-transform" id="modal-content">
+            <div id="modal-icon" class="text-6xl mb-4 text-green-500">
+                <i class="fa-solid fa-trophy"></i>
+            </div>
+            <h2 id="modal-title" class="text-2xl font-bold mb-2 text-gray-800">Hoàn Thành!</h2>
+            <p id="modal-msg" class="text-gray-600 mb-6">Bạn đã hoàn thành bài tập.</p>
+            <div class="text-4xl font-black text-indigo-600 mb-6" id="final-score">10/10</div>
+            <button onclick="location.reload()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-6 rounded-lg transition">
+                Chơi Lại
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Data ---
+        // Types: 'general', 'nature', 'physics', 'fake'
+        // Total correct items = 10. (4 general + 3 nature + 3 physics)
+        const gameData = [
+            { id: 1, text: "Cấu hình e lớp ngoài: ns¹", type: 'general' },
+            { id: 2, text: "Mạng tinh thể: Lập phương tâm khối", type: 'general' },
+            { id: 3, text: "Số oxi hóa: +1", type: 'general' },
+            { id: 4, text: "Năng lượng ion hóa thấp nhất chu kỳ", type: 'general' },
+            
+            { id: 5, text: "Chỉ tồn tại ở dạng hợp chất", type: 'nature' },
+            { id: 6, text: "Có trong nước biển, đất", type: 'nature' },
+            { id: 7, text: "Không tồn tại dạng đơn chất", type: 'nature' },
+            
+            { id: 8, text: "Màu trắng bạc, có ánh kim", type: 'physics' },
+            { id: 9, text: "Nhẹ, mềm, dễ nóng chảy", type: 'physics' },
+            { id: 10, text: "Dẫn điện, dẫn nhiệt rất tốt", type: 'physics' },
+
+            // Distractors (Wrong answers)
+            { id: 11, text: "Số oxi hóa: +2", type: 'fake' },
+            { id: 12, text: "Rất cứng, không cắt được", type: 'fake' },
+            { id: 13, text: "Tồn tại tự do trong mỏ quặng", type: 'fake' },
+            { id: 14, text: "Có màu đỏ gạch đặc trưng", type: 'fake' }
+        ];
+
+        // --- State Management ---
+        let score = 0; // Starts at 0
+        let mistakes = 0;
+        let completedCount = 0;
+        const totalCorrectItems = gameData.filter(i => i.type !== 'fake').length; // Should be 10
+        let isMuted = false;
+
+        // --- Audio System (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTone(freq, type, duration, vol=0.1) {
+            if (isMuted) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        // Simple melodies
+        const playCorrect = () => {
+            playTone(600, 'sine', 0.1);
+            setTimeout(() => playTone(800, 'sine', 0.2), 100);
+        };
+        const playWrong = () => {
+            playTone(150, 'sawtooth', 0.3);
+            setTimeout(() => playTone(100, 'sawtooth', 0.3), 150);
+        };
+        const playWin = () => {
+            if(isMuted) return;
+            [400, 500, 600, 800, 1000].forEach((f, i) => setTimeout(() => playTone(f, 'square', 0.2), i * 100));
+        };
+
+        // Background ambience (Simulated loop)
+        let bgInterval;
+        function startAmbience() {
+            if (bgInterval) clearInterval(bgInterval);
+            bgInterval = setInterval(() => {
+                if(!isMuted) playTone(200, 'triangle', 2, 0.01); 
+            }, 8000);
+        }
+
+        // --- UI Initialization ---
+        const cardPool = document.getElementById('card-pool');
+        const scoreEl = document.getElementById('score');
+        
+        // Shuffle array
+        function shuffle(array) {
+            return array.sort(() => Math.random() - 0.5);
+        }
+
+        function initGame() {
+            startAmbience();
+            const shuffledData = shuffle([...gameData]);
+            
+            shuffledData.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.textContent = item.text;
+                card.setAttribute('draggable', 'true');
+                card.dataset.id = item.id;
+                card.dataset.type = item.type;
+                card.id = `card-${item.id}`;
+                
+                // Add Drag Events
+                card.addEventListener('dragstart', dragStart);
+                card.addEventListener('dragend', dragEnd);
+                
+                // Add Touch Events for Mobile
+                card.addEventListener('touchstart', handleTouchStart, {passive: false});
+                card.addEventListener('touchmove', handleTouchMove, {passive: false});
+                card.addEventListener('touchend', handleTouchEnd);
+
+                cardPool.appendChild(card);
+            });
+        }
+
+        function updateScoreDisplay() {
+            scoreEl.textContent = score;
+        }
+
+        // --- Drag & Drop Logic ---
+        let draggedItem = null;
+
+        function dragStart(e) {
+            draggedItem = this;
+            setTimeout(() => this.classList.add('dragging'), 0);
+        }
+
+        function dragEnd() {
+            this.classList.remove('dragging');
+            draggedItem = null;
+        }
+
+        // Buckets Event Listeners
+        const buckets = {
+            'general': document.getElementById('drop-general'),
+            'nature': document.getElementById('drop-nature'),
+            'physics': document.getElementById('drop-physics')
+        };
+
+        Object.keys(buckets).forEach(key => {
+            const bucket = buckets[key];
+            bucket.addEventListener('dragover', (e) => e.preventDefault());
+            bucket.addEventListener('drop', (e) => handleDrop(e, key));
+        });
+
+        function handleDrop(e, targetType) {
+            e.preventDefault();
+            if (!draggedItem) return;
+            validateMove(draggedItem, targetType);
+        }
+
+        // --- Validation Logic ---
+        function validateMove(card, targetType) {
+            const cardType = card.dataset.type;
+            const cardText = card.textContent;
+
+            if (cardType === targetType) {
+                // CORRECT
+                playCorrect();
+                card.remove(); // Remove from pool
+                
+                // Score Up (1 point per correct item)
+                // Since there are 10 items, each item is exactly 1 point.
+                score += 1;
+                updateScoreDisplay();
+
+                // Add to bucket list
+                addNoteToBucket(targetType, cardText);
+                
+                // Visual reward
+                triggerConfetti(buckets[targetType]);
+                
+                completedCount++;
+            } else {
+                // WRONG
+                playWrong();
+                handleMistake(card);
+            }
+        }
+
+        function handleMistake(card) {
+            // Shake animation
+            card.classList.add('shake-animation');
+            
+            // Deduct score
+            score -= 1;
+            // Optional: prevent negative score? User said "minus 1", usually simple subtraction.
+            // But negative score might be discouraging. Let's allow it for "strictness" or clamp.
+            // Prompt: "sai 1 ý trừ 1 điểm". 
+            // I will NOT clamp to 0 to strictly follow "minus 1 point".
+            
+            updateScoreDisplay();
+            scoreEl.parentElement.classList.add('text-red-500');
+            setTimeout(() => scoreEl.parentElement.classList.remove('text-red-500'), 500);
+
+            // Reset animation
+            setTimeout(() => {
+                card.classList.remove('shake-animation');
+            }, 500);
+        }
+
+        function addNoteToBucket(type, text) {
+            const listId = `list-${type}`;
+            const list = document.getElementById(listId);
+            
+            const note = document.createElement('div');
+            note.className = 'note-item';
+            note.innerHTML = `<i class="fa-solid fa-check"></i> <span>${text}</span>`;
+            
+            list.appendChild(note);
+            
+            // Scroll to bottom
+            list.scrollTop = list.scrollHeight;
+        }
+
+        // --- Touch Support Implementation ---
+        let touchStartX, touchStartY;
+        let initialLeft, initialTop;
+
+        function handleTouchStart(e) {
+            draggedItem = this;
+            const touch = e.touches[0];
+            touchStartX = touch.clientX;
+            touchStartY = touch.clientY;
+            
+            const rect = this.getBoundingClientRect();
+            initialLeft = rect.left;
+            initialTop = rect.top;
+            
+            this.style.position = 'fixed';
+            this.style.left = initialLeft + 'px';
+            this.style.top = initialTop + 'px';
+            this.style.zIndex = 1000;
+            this.style.width = rect.width + 'px';
+            this.classList.add('dragging');
+        }
+
+        function handleTouchMove(e) {
+            e.preventDefault(); // Prevent scrolling
+            if (!draggedItem) return;
+            
+            const touch = e.touches[0];
+            const dx = touch.clientX - touchStartX;
+            const dy = touch.clientY - touchStartY;
+            
+            draggedItem.style.left = (initialLeft + dx) + 'px';
+            draggedItem.style.top = (initialTop + dy) + 'px';
+        }
+
+        function handleTouchEnd(e) {
+            if (!draggedItem) return;
+            
+            const touch = e.changedTouches[0];
+            
+            // Check underlying element
+            draggedItem.style.display = 'none'; // Hide briefly to detect element below
+            const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+            draggedItem.style.display = '';
+
+            const bucketEl = elemBelow ? elemBelow.closest('.bucket-container') : null;
+            
+            if (bucketEl) {
+                let targetType = '';
+                if (bucketEl.id === 'drop-general') targetType = 'general';
+                if (bucketEl.id === 'drop-nature') targetType = 'nature';
+                if (bucketEl.id === 'drop-physics') targetType = 'physics';
+                
+                validateMove(draggedItem, targetType);
+            }
+
+            // Reset style if not removed (meaning it was wrong or dropped nowhere)
+            if (document.body.contains(draggedItem)) {
+                draggedItem.style.position = '';
+                draggedItem.style.left = '';
+                draggedItem.style.top = '';
+                draggedItem.style.width = '';
+                draggedItem.style.zIndex = '';
+                draggedItem.classList.remove('dragging');
+            }
+            draggedItem = null;
+        }
+
+        // --- Visual Effects ---
+        function triggerConfetti(element) {
+            const rect = element.getBoundingClientRect();
+            // Center of the bucket
+            const x = (rect.left + rect.width / 2) / window.innerWidth;
+            const y = (rect.top + rect.height / 3) / window.innerHeight;
+
+            confetti({
+                particleCount: 30,
+                spread: 50,
+                origin: { x: x, y: y },
+                colors: ['#3b82f6', '#10b981', '#f59e0b', '#ffffff'],
+                disableForReducedMotion: true,
+                gravity: 1.2,
+                scalar: 0.8
+            });
+        }
+
+        // --- Game End Logic ---
+        document.getElementById('btn-submit').addEventListener('click', () => {
+            const modal = document.getElementById('modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMsg = document.getElementById('modal-msg');
+            const modalIcon = document.getElementById('modal-icon');
+            const finalScoreEl = document.getElementById('final-score');
+            
+            let message = "";
+            let icon = "";
+            let color = "";
+
+            if (completedCount === totalCorrectItems && score === 10) {
+                message = "Xuất sắc! Bạn là chuyên gia hóa học.";
+                icon = '<i class="fa-solid fa-crown text-yellow-500"></i>';
+                playWin();
+                // Big celebration
+                const duration = 3000;
+                const end = Date.now() + duration;
+                (function frame() {
+                    confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 } });
+                    confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 } });
+                    if (Date.now() < end) requestAnimationFrame(frame);
+                }());
+            } else if (completedCount === totalCorrectItems) {
+                // Completed but made mistakes (Score < 10)
+                message = `Bạn đã hoàn thành bài học nhưng bị trừ ${10 - score} điểm do làm sai. Hãy cố gắng cẩn thận hơn nhé!`;
+                icon = '<i class="fa-solid fa-star-half-stroke text-blue-500"></i>';
+                playCorrect();
+            } else {
+                message = `Bạn chưa hoàn thành hết các thẻ. Vẫn còn ${totalCorrectItems - completedCount} thẻ đúng chưa được xếp.`;
+                icon = '<i class="fa-solid fa-clipboard-question text-orange-500"></i>';
+            }
+
+            modalTitle.textContent = (completedCount === totalCorrectItems && score === 10) ? "Hoàn Hảo" : "Kết Quả";
+            modalMsg.textContent = message;
+            modalIcon.innerHTML = icon;
+            finalScoreEl.textContent = `${score}/10`;
+            
+            modal.classList.remove('hidden');
+        });
+
+        // --- Audio Toggle ---
+        document.getElementById('toggle-music').addEventListener('click', function() {
+            isMuted = !isMuted;
+            const icon = this.querySelector('i');
+            if(isMuted) {
+                icon.className = 'fa-solid fa-volume-xmark text-red-500';
+            } else {
+                icon.className = 'fa-solid fa-volume-high text-gray-600';
+            }
+        });
+
+        // Start
+        initGame();
+
+    </script>
+</body>
+</html>
